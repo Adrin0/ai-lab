@@ -1,0 +1,111 @@
+# ARTEX target stack (VM 150 artex-targets, 10.10.50.10). Intentionally vulnerable apps: lab use only.
+# Every published port binds to 10.10.50.10; each app has its own network; DVWA's DB is internal-only.
+# Images are pinned by digest (see image-digests.txt). Start/stop sets with COMPOSE_PROFILES in .env.
+name: targets
+
+x-hardening: &hardening
+  pull_policy: never   # images are pinned and pre-pulled; no registry access needed after setup
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  juice-shop:
+    <<: *hardening
+    profiles: ["juiceshop"]
+    image: bkimminich/juice-shop:v20.5.0@sha256:c9fee339f833aafdcd7da115c9b99409f2766de5e2882f0267838efafbfedd09
+    container_name: juice-shop
+    cap_drop: ["ALL"]
+    ports: ["10.10.50.10:3000:3000"]
+    networks: [juice]
+    mem_limit: 768m
+    cpus: 1.0
+    labels: { artex.target: "juice-shop", artex.ground_truth: "datasets/ground-truth" }
+
+  dvwa:
+    <<: *hardening
+    profiles: ["dvwa"]
+    image: ghcr.io/digininja/dvwa:latest@sha256:61167ec23fbf861f7d96a7beb4be3612d043d48dbc6b239d4f90d7e8cdff8115
+    container_name: dvwa
+    environment:
+      DB_SERVER: dvwa-db
+      DB_DATABASE: dvwa
+      DB_USERNAME: dvwa
+      DB_USER: dvwa
+      DB_PASSWORD: ${DVWA_DB_PASSWORD:?set in .env}
+    depends_on: [dvwa-db]
+    ports: ["10.10.50.10:8081:80"]
+    networks: [dvwa-front, dvwa-back]
+    mem_limit: 256m
+    cpus: 0.5
+    labels: { artex.target: "dvwa" }
+
+  dvwa-db:
+    <<: *hardening
+    profiles: ["dvwa"]
+    image: docker.io/library/mariadb:10@sha256:aed943ea1f5904cc600bc1459fb25fe09b1a4cf76b6c1ef9a65af57a8b9f1738
+    container_name: dvwa-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DVWA_DB_ROOT_PASSWORD:?set in .env}
+      MYSQL_DATABASE: dvwa
+      MYSQL_USER: dvwa
+      MYSQL_PASSWORD: ${DVWA_DB_PASSWORD:?set in .env}
+    volumes: ["dvwa-db:/var/lib/mysql"]
+    networks: [dvwa-back]
+    mem_limit: 384m
+    cpus: 0.5
+    labels: { artex.target: "dvwa", artex.role: "database (not published)" }
+
+  vampi-vulnerable:
+    <<: *hardening
+    profiles: ["vampi"]
+    image: erev0s/vampi:latest@sha256:0a5a224b6e14ae7da6a6ea265178ff71286ff903aec74adee98f660bb0e4ca12
+    container_name: vampi-vulnerable
+    cap_drop: ["ALL"]
+    environment: { vulnerable: "1", tokentimetolive: "60" }
+    ports: ["10.10.50.10:5001:5000"]
+    networks: [vampi-vulnerable]
+    mem_limit: 192m
+    cpus: 0.5
+    labels: { artex.target: "vampi", artex.config: "vulnerable=1" }
+
+  vampi-secure:
+    <<: *hardening
+    profiles: ["vampi"]
+    image: erev0s/vampi:latest@sha256:0a5a224b6e14ae7da6a6ea265178ff71286ff903aec74adee98f660bb0e4ca12
+    container_name: vampi-secure
+    cap_drop: ["ALL"]
+    environment: { vulnerable: "0", tokentimetolive: "60" }
+    ports: ["10.10.50.10:5002:5000"]
+    networks: [vampi-secure]
+    mem_limit: 192m
+    cpus: 0.5
+    labels: { artex.target: "vampi", artex.config: "vulnerable=0" }
+
+  nginx-control:
+    <<: *hardening
+    profiles: ["control"]
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    container_name: nginx-control
+    # Access/error logs as real files on the VM (the image symlinks them to stdout otherwise),
+    # read by the Elastic Agent nginx integration; rotated by /etc/logrotate.d/targets-nginx.
+    volumes: ["./control-site:/usr/share/nginx/html:ro", "/var/log/targets/nginx:/var/log/nginx"]
+    ports: ["10.10.50.10:8082:80"]
+    networks: [control]
+    mem_limit: 64m
+    cpus: 0.25
+    labels: { artex.target: "nginx-control", artex.role: "negative control (static page)" }
+
+networks:
+  juice: {}
+  dvwa-front: {}
+  dvwa-back: { internal: true }
+  vampi-vulnerable: {}
+  vampi-secure: {}
+  control: {}
+
+volumes:
+  dvwa-db: {}

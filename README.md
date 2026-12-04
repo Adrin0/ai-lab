@@ -6,6 +6,14 @@ virtualization, network zones, Elastic telemetry, and the configuration and vali
 > **Scope (2026-12-04):** this repository covers how the lab is built and verified. Exercises, detections,
 > experiments and their results are in [ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments).
 > Current status and blockers: [PROJECT_STATUS.md](PROJECT_STATUS.md).
+>
+> **New in v1.1.0:** the isolated [ARTEX research environment](docs/08-artex-research-environment.md):
+> - AI and Targets zones behind OPNsense
+> - a local LLM on the host GPU
+> - vulnerable targets monitored by Elastic Agent
+> - containment validated
+>
+> No ARTEX assessment has been run.
 
 ## Contents
 
@@ -61,6 +69,15 @@ allowlist, and isolation on a dedicated bridge is a planned change.
 
 ![Proxmox guest inventory](screenshots/architecture/01-proxmox-inventory.png)
 
+### ARTEX research environment
+
+Since 2026-12-03 the lab also has two isolated zones behind OPNsense (VM 101):
+- an AI zone: VM 141 ARTEX, and LXC 142 Ollama on the RTX 2060 SUPER
+- a Targets zone: VM 150 with Juice Shop, DVWA, VAmPI and an nginx control
+
+The only path from the zones to the LAN is target telemetry to Elastic. Topology, policy, telemetry,
+containment results and rollback are in [docs/08-artex-research-environment.md](docs/08-artex-research-environment.md).
+
 ## Technology stack
 
 | Technology | Purpose |
@@ -110,8 +127,11 @@ Creating detection rules and verifying alerts are exercise steps. They are docum
 |---|---|
 | [docs/01-lab-architecture.md](docs/01-lab-architecture.md) | Guests, network, and the verification-state table |
 | [docs/02-telemetry-configuration.md](docs/02-telemetry-configuration.md) | Telemetry pipeline, the gaps found in it, and the validation checklist |
+| [docs/08-artex-research-environment.md](docs/08-artex-research-environment.md) | ARTEX zones: topology, firewall policy, telemetry, containment, emergency stop, rollback |
 | [docs/screenshot-checklist.md](docs/screenshot-checklist.md) | Infrastructure screenshot inventory |
-| [infrastructure/](infrastructure/README.md) | Elastic Compose stack, Logstash pipeline, endpoint shipper configs and setup scripts |
+| [infrastructure/](infrastructure/README.md) | Elastic Compose stack, Logstash pipeline, endpoint shipper configs and setup scripts; ARTEX bridges, OPNsense, targets, Elastic Agent, Ollama and ARTEX configs |
+| [automation/](automation/README.md) | OPNsense, Fleet and Kibana API scripts and guest-agent helpers that built the ARTEX environment |
+| [validation/](validation/) | Containment results, kill-switch test, probe scripts |
 | [scripts/check_docs.py](scripts/check_docs.py) | Documentation checks |
 | `screenshots/` | Authentic lab captures (architecture, Elastic setup) |
 | [CHANGELOG.md](CHANGELOG.md) | Notable changes |

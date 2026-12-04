@@ -1,0 +1,11 @@
+# Installed on VM 150 as /etc/logrotate.d/targets-nginx
+/var/log/targets/nginx/*.log {
+    daily
+    rotate 7
+    maxsize 50M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}

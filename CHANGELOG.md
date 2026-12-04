@@ -2,6 +2,41 @@
 
 Notable changes to this repository. Dates are ISO 8601.
 
+## 2026-12-04 (ARTEX research environment)
+
+### Added
+
+- `docs/08-artex-research-environment.md`, with Mermaid diagrams of the topology and the telemetry flow. It covers:
+  - the design rules
+  - the guests and the firewall policy
+  - telemetry, containment results and the emergency stop
+  - resources, rollback, and the limitations and accepted risks
+- `infrastructure/proxmox/`: bridge stanzas for `vmbr10`–`vmbr50`, cloud-init vendor data for VM 150, and NVIDIA module load and udev rules for the GPU container.
+- `infrastructure/opnsense/`: the console setup and the design-time firewall policy, now with a note on how it differs from the applied rules.
+- `infrastructure/artex-targets/`: Compose file with digest-pinned images, `env.example`, reset script, logrotate rule, control site, and the inventory.
+- `infrastructure/elastic-agent/`: the monitoring design and its field verification, and the Kibana dashboard export.
+- `infrastructure/ollama/`: systemd units, nginx allowlist proxy, nftables, and the README.
+- `infrastructure/artex/`: the ARTEX deployment README. It lists the `.env` setting names only.
+- `automation/`: the OPNsense, Fleet, ingest-pipeline and Kibana scripts, and the guest-agent helpers used for the deployment.
+- `validation/`:
+  - containment matrix and results (2026-12-03)
+  - kill-switch test KS-TEST-001 (2026-12-04)
+  - `probe-tests.sh`, which now takes the household test host and the host link-local address from environment variables
+  - `killswitch-watch.sh`
+
+### Changed
+
+- README, `docs/01` and `infrastructure/README.md` describe OPNsense and the ARTEX zones. They also note that Fleet now has enrolled agents.
+
+### Not included
+
+These are left out on purpose:
+- the VM 102 `soc_guard` ruleset, which lists household devices
+- household device addresses and MAC addresses
+- router and Wi-Fi extender details
+- the private risk register and the implementation log
+- all secrets
+
 ## 2026-12-04 (scope change)
 
 ### Changed

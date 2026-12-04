@@ -13,6 +13,18 @@ On 2026-12-04 exercise status (detection rules, tuning experiments, exercise scr
 [ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments/blob/main/tracks/detection-engineering/PROJECT_STATUS.md).
 This file tracks infrastructure only.
 
+**ARTEX research environment (2026-12-03 to 2026-12-04):** deployed, with containment verified.
+
+| Item | State |
+|---|---|
+| Containment: targets 30/30, AI 31/31, VM 141 re-run 31/31, Ollama 12/12 | Verified |
+| Telemetry from targets and OPNsense in Elastic | Verified |
+| Emergency stop layer 1 (KS-TEST-001), layers 2 and 3a | Verified |
+| ARTEX panel egress-guard overlay | **Not enabled.** Planned next |
+| ARTEX assessment runs | None. Each needs approval of its methodology |
+
+Details: [docs/08](docs/08-artex-research-environment.md).
+
 ## Pending screenshots
 
 `02-elastic-dashboard.png`, `03-agent-enrollment.png` and `04-windows-logs.png`. See [docs/screenshot-checklist.md](docs/screenshot-checklist.md).
@@ -30,7 +42,7 @@ was updated the same day after the deployment; each change names its evidence.
 6. **PowerShell script block logging is not collected.** The new Winlogbeat config collects the channel; the Windows policy still has to be enabled. Open.
 7. **Failed-logon auditing state unknown.** Checking `auditpol` needs an elevated prompt. Open.
 8. **Linux authentication telemetry.** VM 103 has `/var/log/auth.log` (rsyslog), the Filebeat system module is configured, and its ingest pipelines are loaded. Delivery is blocked by issue 12. Open.
-9. **Lab is not network-isolated.** Guests share the home LAN bridge. Open.
+9. **Lab is not network-isolated.** The SOC guests share the home LAN bridge. Open for them. *Update 2026-12-04:* the ARTEX zones are isolated behind OPNsense ([docs/08](docs/08-artex-research-environment.md)).
 10. **No license selected.**
 11. ~~**Repository name differs from the planned `soc-detection-engineering`.**~~ Resolved 2026-12-04: the repository was renamed to `ai-lab` with infrastructure scope, and the exercises moved to `ai-lab-experiments`.
 12. **VM 102 host firewall drops Logstash traffic.** The nftables allowlist `soc_guard` (`/etc/soc-guard.nft`) accepts 9200, 5601 and 8220 from listed admin hosts only, so `filebeat test output` from VM 103 times out on 5044. Proposed fix: a `beats` set (192.168.1.61, later the Windows endpoint) with `tcp dport 5044 ip saddr @beats accept`. Needs owner approval. Open.
@@ -43,6 +55,7 @@ was updated the same day after the deployment; each change names its evidence.
 4. Inspect one Sysmon Event ID 1 document in Discover and record which fields exist.
 5. Choose a license.
 6. Decide whether to push to the GitHub remote.
+7. After the push: enable the ARTEX panel egress-guard overlay and re-run the containment checks from VM 141.
 
 ## Evidence log
 

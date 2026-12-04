@@ -16,6 +16,20 @@ No secrets are stored here: real values live only in `/opt/elastic/.env` (mode 6
 | 8220 | Fleet Server | `admin`, 10.10.0.0/16 |
 | 5044 | Logstash Beats input, plaintext | `beats` set: 192.168.1.61 (VM 103), 192.168.1.62 (VM 104) |
 
+## ARTEX research environment (2026-12-03)
+
+Added alongside the SOC guests. The full description is in [docs/08](../docs/08-artex-research-environment.md).
+
+| Guest | Role | Address | Files |
+|---|---|---|---|
+| VM 101 `opnsense` | Zone firewall | WAN 192.168.1.50; 10.10.40.1, 10.10.50.1, 10.10.20.1 | [opnsense/](opnsense/), [../automation/opnsense/](../automation/opnsense/) |
+| VM 141 `artex01` | ARTEX | 10.10.40.10 | [artex/](artex/README.md) |
+| LXC 142 `ollama01` | Local LLM | 10.10.40.20 | [ollama/](ollama/README.md), [proxmox/gpu/](proxmox/gpu/) |
+| VM 150 `artex-targets` | Vulnerable targets + Elastic Agent | 10.10.50.10 | [artex-targets/](artex-targets/target-inventory.md) |
+
+VM 102 also allows 192.168.1.50 (OPNsense NAT for the Targets zone) on 8220/9200, and on syslog UDP 5140 for the
+OPNsense log receiver. See [elastic-agent/](elastic-agent/artex-monitoring.md).
+
 ## Layout
 
 | Path | Deployed to | Purpose |

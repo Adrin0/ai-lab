@@ -1,0 +1,6 @@
+# Target images pulled 2026-12-03 on VM 150 (Docker 29.10.1). image tag -> digest (image created date)
+bkimminich/juice-shop:v20.5.0	sha256:c9fee339f833aafdcd7da115c9b99409f2766de5e2882f0267838efafbfedd09	2026-11-28
+docker.io/library/mariadb:10	sha256:aed943ea1f5904cc600bc1459fb25fe09b1a4cf76b6c1ef9a65af57a8b9f1738	2026-11-28
+erev0s/vampi:latest	sha256:0a5a224b6e14ae7da6a6ea265178ff71286ff903aec74adee98f660bb0e4ca12	2026-04-07
+ghcr.io/digininja/dvwa:latest	sha256:61167ec23fbf861f7d96a7beb4be3612d043d48dbc6b239d4f90d7e8cdff8115	2026-11-17
+nginx:1.30.8-alpine	sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3	2026-11-23

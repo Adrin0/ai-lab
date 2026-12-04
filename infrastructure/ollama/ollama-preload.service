@@ -1,0 +1,15 @@
+# LXC 142 ollama01: /etc/systemd/system/ollama-preload.service
+# Loads qwen2.5:7b into GPU memory after Ollama starts and pins it there (keep_alive -1), so ARTEX never hits a cold load.
+[Unit]
+Description=Preload qwen2.5:7b into GPU memory
+After=ollama.service
+Requires=ollama.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=20min
+ExecStart=/bin/bash -c 'for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:11435/api/version && break; sleep 2; done; for a in 1 2 3 4 5; do r=$(curl -sS -m 1200 -w " HTTP%%{http_code}" http://127.0.0.1:11435/api/generate -d "{\\"model\\":\\"qwen2.5:7b\\",\\"prompt\\":\\"ok\\",\\"stream\\":false,\\"keep_alive\\":-1,\\"options\\":{\\"num_predict\\":1}}"); case "$r" in *HTTP200) echo "preload ok (attempt $a)"; exit 0;; esac; echo "attempt $a: $(echo "$r" | tail -c 300)"; sleep 15; done; exit 1'
+
+[Install]
+WantedBy=multi-user.target

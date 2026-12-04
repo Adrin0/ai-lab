@@ -1,0 +1,34 @@
+# LXC 142 ollama01: /etc/systemd/system/ollama.service (Ollama v0.40.20 in /usr/local)
+[Unit]
+Description=Ollama for ARTEX (loopback only; exposed through nginx)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ollama
+Group=ollama
+SupplementaryGroups=video
+ExecStart=/usr/local/bin/ollama serve
+Environment=HOME=/var/lib/ollama
+Environment=OLLAMA_MODELS=/var/lib/ollama/models
+Environment=OLLAMA_HOST=127.0.0.1:11435
+# 8 GB RTX 2060 SUPER: qwen2.5:7b Q4_K_M (~4.7 GB) + 32k context with flash attention and an 8-bit KV cache
+Environment=OLLAMA_CONTEXT_LENGTH=32768
+Environment=OLLAMA_FLASH_ATTENTION=1
+Environment=OLLAMA_KV_CACHE_TYPE=q8_0
+Environment=OLLAMA_NUM_PARALLEL=1
+Environment=OLLAMA_MAX_LOADED_MODELS=1
+# Keep the model resident: a cold load takes 2-4 min on the USB-2-linked T5 (40 MB/s), longer than ARTEX's ~40 s client timeout
+Environment=OLLAMA_KEEP_ALIVE=-1
+Environment=OLLAMA_LOAD_TIMEOUT=15m
+# No cloud models (outbound is blocked by OPNsense anyway)
+Environment=OLLAMA_NO_CLOUD=1
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
