@@ -54,7 +54,6 @@ flowchart TB
 | AI | Ollama with `qwen2.5:7b`, in an unprivileged LXC with GPU passthrough; [ARTEX](https://github.com/BaaRai/ARTEX) on Docker |
 | Targets | OWASP Juice Shop, DVWA, VAmPI, and an nginx control site, all digest-pinned in Docker Compose |
 
-![Proxmox guest inventory](screenshots/architecture/01-proxmox-inventory.png)
 
 ## Network
 
@@ -81,6 +80,8 @@ flowchart TB
 | VM 141 `artex01` | ARTEX panel and runner. Each task runs in a disposable sandboxed container | AI |
 | LXC 142 `ollama01` | Local LLM, reached through an nginx allowlist proxy | AI |
 | VM 150 `artex-targets` | Vulnerable applications bound to the zone address, plus Elastic Agent | Targets |
+
+![Proxmox guest inventory](screenshots/architecture/01-proxmox-inventory.png)
 
 The guests in the AI and Targets zones run only when needed (`onboot 0`). Each has a baseline snapshot for rollback.
 
