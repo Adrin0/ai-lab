@@ -1,1 +1,0 @@
-event.code: "1" and process.executable: (*\\AppData\\Local\\Temp\\* or *\\Users\\Public\\* or *\\Downloads\\* or *\\Windows\\Temp\\*)

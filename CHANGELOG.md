@@ -2,6 +2,26 @@
 
 Notable changes to this repository. Dates are ISO 8601.
 
+## 2026-12-04 (scope change)
+
+### Changed
+
+- Repository renamed from `soc-lab-docs` to **`ai-lab`**. It now covers infrastructure and deployment only.
+- README rewritten for that scope: purpose, architecture, technology stack, lab setup, layout, and the relationship to ai-lab-experiments.
+- PROJECT_STATUS keeps infrastructure items only, and known issue 11 is resolved.
+- The screenshot checklist keeps rows 01–04.
+- `scripts/check_docs.py` now reads the README sections and screenshot sets from a configuration block.
+- `docs/02`: the git-ignored `winlogbeat.yml` is no longer linked. That link had been broken since it was added.
+
+### Removed (moved to [ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments) at `d24e37f`, unchanged)
+
+- `docs/03`–`07`, `docs/detections/`
+- `detection-rules/`, `investigations/`, `results/`, `datasets/`, `templates/`
+- `scripts/calc_metrics.py`, `scripts/Invoke-Det001AuthSimulation.ps1`
+- `screenshots/{alert-tuning,eql,investigations,kql}/`
+
+46 files in total. Each one was checked byte-for-byte against the ai-lab-experiments import commit before removal.
+
 ## 2026-11-17
 
 ### Changed

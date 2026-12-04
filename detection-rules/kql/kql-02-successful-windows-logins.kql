@@ -1,1 +1,0 @@
-event.code: "4624" and winlog.event_data.LogonType: ("2" or "3" or "7" or "10" or "11") and not winlog.event_data.TargetUserName: (SYSTEM or *$)

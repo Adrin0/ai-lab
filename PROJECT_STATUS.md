@@ -1,48 +1,21 @@
 # Project Status
 
-Last updated: 2026-11-15
+Last updated: 2026-12-04 (scope change); infrastructure status as of 2026-11-15
 
 ## Summary
 
 Infrastructure deployed on 2026-11-15: Elastic 9.5.6 (Elasticsearch, Kibana, Fleet Server,
 Logstash) on VM 102 and a Linux endpoint on VM 103, files in [infrastructure/](infrastructure/README.md).
 No endpoint is delivering events yet. No exercise has been run, no rule has been validated,
-no screenshot has been captured, and no result has been measured.
+and no result has been measured.
 
-## Completed exercises
-
-None.
-
-## Active exercises
-
-None. Work is blocked on endpoint delivery (known issues 1 and 12).
+On 2026-12-04 exercise status (detection rules, tuning experiments, exercise screenshots) moved to
+[ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments/blob/main/tracks/detection-engineering/PROJECT_STATUS.md).
+This file tracks infrastructure only.
 
 ## Pending screenshots
 
-All 12. See [docs/screenshot-checklist.md](docs/screenshot-checklist.md).
-
-## Validated detection rules
-
-None.
-
-| Rule | Syntax checked | Fires on simulation | Benign baseline checked |
-|---|---|---|---|
-| DET-001 | No | No | No |
-| DET-002 | No | No | No |
-| DET-003 | No | No | No |
-| DET-004 | No | No | No |
-| DET-005 | No | No | No |
-| DET-006 | No | No | No |
-
-## Outstanding tuning experiments
-
-| Experiment | Stage | State |
-|---|---|---|
-| DET-001 | E1 Baseline | Not started |
-| DET-001 | E2 Threshold adjustment | Not started |
-| DET-001 | E3 Narrow exception | Not started |
-| DET-001 | E4 Alert suppression | Not started |
-| DET-001 | E5 Regression test | Not started |
+`02-elastic-dashboard.png`, `03-agent-enrollment.png` and `04-windows-logs.png`. See [docs/screenshot-checklist.md](docs/screenshot-checklist.md).
 
 ## Known issues
 
@@ -59,7 +32,7 @@ was updated the same day after the deployment; each change names its evidence.
 8. **Linux authentication telemetry.** VM 103 has `/var/log/auth.log` (rsyslog), the Filebeat system module is configured, and its ingest pipelines are loaded. Delivery is blocked by issue 12. Open.
 9. **Lab is not network-isolated.** Guests share the home LAN bridge. Open.
 10. **No license selected.**
-11. **Repository name differs from the planned `soc-detection-engineering`.** The existing repository and its configured remote were reused rather than creating a duplicate.
+11. ~~**Repository name differs from the planned `soc-detection-engineering`.**~~ Resolved 2026-12-04: the repository was renamed to `ai-lab` with infrastructure scope, and the exercises moved to `ai-lab-experiments`.
 12. **VM 102 host firewall drops Logstash traffic.** The nftables allowlist `soc_guard` (`/etc/soc-guard.nft`) accepts 9200, 5601 and 8220 from listed admin hosts only, so `filebeat test output` from VM 103 times out on 5044. Proposed fix: a `beats` set (192.168.1.61, later the Windows endpoint) with `tcp dport 5044 ip saddr @beats accept`. Needs owner approval. Open.
 
 ## Next actions
@@ -68,9 +41,8 @@ was updated the same day after the deployment; each change names its evidence.
 2. Generate a failed SSH login on VM 103 and confirm a parsed `system.auth` event in `filebeat-*` (KQL-07).
 3. Upgrade the Windows endpoint to Winlogbeat 9.5.6 and run `setup --index-management --pipelines` (issues 1, 3, 4).
 4. Inspect one Sysmon Event ID 1 document in Discover and record which fields exist.
-5. Run KQL-01 (failed Windows logins): enable failure auditing, generate a failed logon, capture `05-kql-failed-logins.png`.
-6. Choose a license.
-7. Decide whether to push to the GitHub remote.
+5. Choose a license.
+6. Decide whether to push to the GitHub remote.
 
 ## Evidence log
 
