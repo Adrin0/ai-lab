@@ -1,165 +1,167 @@
-# AI Lab: Infrastructure and Deployment
+# AI Lab: Infrastructure
 
-Infrastructure and deployment documentation for a Proxmox VE home lab used for security research:
-virtualization, network zones, Elastic telemetry, and the configuration and validation records behind them.
+How a single-host Proxmox VE security lab is deployed and configured. It has segmented network zones behind
+OPNsense, an Elastic SIEM, a local LLM on the host GPU, and an isolated zone for vulnerable targets.
 
-> **Scope (2026-12-04):** this repository covers how the lab is built and verified. Exercises, detections,
-> experiments and their results are in [ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments).
-> Current status and blockers: [PROJECT_STATUS.md](PROJECT_STATUS.md).
->
-> **New in v1.1.0:** the isolated [ARTEX research environment](docs/08-artex-research-environment.md):
-> - AI and Targets zones behind OPNsense
-> - a local LLM on the host GPU
-> - vulnerable targets monitored by Elastic Agent
-> - containment validated
->
-> No ARTEX assessment has been run.
+This repository covers infrastructure only. Detection engineering, AI-assisted pentest research and all
+experiment results are in **[ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments)**.
 
 ## Contents
 
-1. [Purpose](#purpose)
-2. [Architecture](#architecture)
-3. [Technology stack](#technology-stack)
-4. [Lab setup](#lab-setup)
-5. [Repository layout](#repository-layout)
-6. [Relationship to ai-lab-experiments](#relationship-to-ai-lab-experiments)
-7. [Documentation checks](#documentation-checks)
+1. [Overview](#overview)
+2. [Network](#network)
+3. [Guests](#guests)
+4. [Deployment](#deployment)
+5. [Configuration](#configuration)
+6. [Validation](#validation)
+7. [Repository layout](#repository-layout)
+8. [Related repository](#related-repository)
 
-## Purpose
-
-The lab gives research work a reproducible environment whose telemetry has been checked. This repository records:
-
-- what is deployed: guests, versions, addresses and configuration files
-- how it was deployed
-- what has been verified, with the evidence and its date
-
-Working rules:
-- A component is only described as working when it says "Verified", with its evidence.
-- Screenshots are only authentic captures from the lab.
-- No credentials, keys or enrollment tokens are committed.
-
-## Architecture
-
-**Deployed 2026-11-15; Windows endpoint moved into Proxmox as VM 104 on 2026-11-17.** The
-Elastic 9.5.6 stack (VM 102) and the Linux endpoint (VM 103) are running and verified; Windows
-telemetry from VM 104 is not verified yet. Details and the verification table are
-in [docs/01-lab-architecture.md](docs/01-lab-architecture.md); deployment files are in
-[infrastructure/](infrastructure/README.md).
+## Overview
 
 ```mermaid
-flowchart LR
-    subgraph PVE["Proxmox VE host hadron - vmbr0, 192.168.1.0/24"]
-        subgraph ELK["VM 102 soc-elastic - 192.168.1.60, Elastic 9.5.6"]
-            LS["Logstash :5044"] --> ES[("Elasticsearch")]
-            ES --> KB["Kibana / Elastic Security"]
-        end
-        LNX["VM 103 Linux endpoint - .61<br/>Filebeat"]
-        WIN["VM 104 Windows 11 endpoint - .62<br/>Sysmon + Winlogbeat"]
+flowchart TB
+    subgraph LAN["Home LAN 192.168.1.0/24 (vmbr0)"]
+        RTR["Router"]
+        MGMT["VM 100 mgmt<br/>admin workstation"]
+        ELK["VM 102 soc-elastic<br/>Elasticsearch, Kibana,<br/>Fleet, Logstash 9.5.6"]
+        EP["SOC endpoints<br/>Linux + Windows<br/>Beats → Logstash"]
     end
-    WIN --> LS
-    LNX --> LS
-    KB --> DR["Detection rules<br/>KQL / EQL / threshold"]
-    DR --> AN["Analyst investigation"]
+    OPN["VM 101 OPNsense<br/>default-deny zone firewall"]
+    subgraph AI["AI zone 10.10.40.0/24 (vmbr40)"]
+        ARTEX["VM 141 ARTEX"]
+        LLM["LXC 142 Ollama<br/>RTX 2060 SUPER"]
+    end
+    subgraph TG["Targets zone 10.10.50.0/24 (vmbr50)"]
+        TGT["VM 150 vulnerable apps<br/>+ Elastic Agent"]
+    end
+    RTR --- OPN
+    EP --> ELK
+    OPN --- AI
+    OPN --- TG
+    ARTEX --> LLM
+    ARTEX -. "off by default" .-> TGT
+    TGT -- "telemetry only" --> ELK
+    OPN -- "firewall logs" --> ELK
 ```
 
-The original plan called for Elastic Agent. The lab ships with Beats (Winlogbeat on Windows,
-Filebeat on Linux) through Logstash; a Fleet Server also runs but has no enrolled agents.
-The lab guests share the home LAN bridge and are not network-isolated; VM 102 has a host
-allowlist, and isolation on a dedicated bridge is a planned change.
+| Layer | Technology |
+|---|---|
+| Host | Proxmox VE 9.2: Intel i3-9100F (4 threads), 31 GiB RAM, NVIDIA RTX 2060 SUPER 8 GB |
+| Network | Linux bridges, OPNsense 25.7 |
+| SIEM | Elastic Stack 9.5.6 (Docker Compose), Fleet-managed Elastic Agent, Beats, Logstash |
+| Endpoints | Ubuntu 24.04 with Filebeat; Windows 11 with Sysmon and Winlogbeat |
+| AI | Ollama with `qwen2.5:7b`, in an unprivileged LXC with GPU passthrough; [ARTEX](https://github.com/BaaRai/ARTEX) on Docker |
+| Targets | OWASP Juice Shop, DVWA, VAmPI, and an nginx control site, all digest-pinned in Docker Compose |
 
 ![Proxmox guest inventory](screenshots/architecture/01-proxmox-inventory.png)
 
-### ARTEX research environment
+## Network
 
-Since 2026-12-03 the lab also has two isolated zones behind OPNsense (VM 101):
-- an AI zone: VM 141 ARTEX, and LXC 142 Ollama on the RTX 2060 SUPER
-- a Targets zone: VM 150 with Juice Shop, DVWA, VAmPI and an nginx control
-
-The only path from the zones to the LAN is target telemetry to Elastic. Topology, policy, telemetry,
-containment results and rollback are in [docs/08-artex-research-environment.md](docs/08-artex-research-environment.md).
-
-## Technology stack
-
-| Technology | Purpose |
-|---|---|
-| Proxmox VE | Virtualization |
-| Windows 11 | Endpoint telemetry |
-| Ubuntu 24.04 VM | Linux telemetry |
-| Sysmon | Windows process monitoring |
-| Winlogbeat / Filebeat 9.5.6 (Elastic Agent planned) | Event collection |
-| Logstash | Event routing |
-| Elasticsearch | Event storage and search |
-| Kibana | Investigation interface |
-| Elastic Security | SIEM and detection rules |
-
-## Lab setup
-
-Steps in the order they are performed. "Verified" means checked directly, with the evidence
-in [docs/01-lab-architecture.md](docs/01-lab-architecture.md#verification-state). Everything
-else is not yet confirmed for this project.
-
-| # | Step | How | State |
+| Bridge | Zone | Subnet | Purpose |
 |---|---|---|---|
-| 1 | Create the guests | VM 102 `soc-elastic` (stack), VM 103 `soc-linux-ep` (Linux endpoint); Windows 11 endpoint on the LAN (replaced by VM 104 `soc-win-ep` on 2026-11-17) | **Verified** 2026-11-15 |
-| 2 | Configure network isolation | Move lab guests to a dedicated bridge or VLAN with no route to the home LAN | **Not done.** Guests share the LAN bridge; VM 102 has a host allowlist |
-| 3 | Install Elastic components | Elasticsearch, Kibana, Fleet Server, Logstash 9.5.6 via Docker Compose on VM 102 | **Verified** 2026-11-15, all healthy |
-| 4 | Enroll endpoint shippers | Filebeat 9.5.6 on VM 103; Winlogbeat 9.5.6 on Windows ([manual steps](infrastructure/windows-endpoint/README.md)) | Linux: configured, **blocked** by VM 102 firewall on 5044. Windows: 7.17.26 must be upgraded |
-| 5 | Configure Sysmon | `sysmon64.exe -accepteula -i sysmonconfig.xml` (SwiftOnSecurity config) | Service running (Verified) |
-| 6 | Validate Windows event ingestion | `GET winlogbeat-*/_count`, then inspect a Sysmon Event ID 1 document | Pending |
-| 7 | Validate Linux event ingestion | Discover on `filebeat-*`: `event.dataset: "system.auth"` | Pending |
-| 8 | Access Kibana Discover | `https://192.168.1.60:5601` as `soc_analyst`, create `winlogbeat-*` and `filebeat-*` data views | Kibana reachable; data views pending |
+| `vmbr0` | Home LAN | 192.168.1.0/24 | Proxmox management, mgmt VM, Elastic, SOC endpoints, OPNsense WAN |
+| `vmbr40` | AI | 10.10.40.0/24 | ARTEX and the local LLM |
+| `vmbr50` | Targets | 10.10.50.0/24 | Intentionally vulnerable applications |
+| `vmbr20` | SOC | 10.10.20.0/24 | Reserved for moving the SOC endpoints behind OPNsense |
 
-Telemetry configuration, the gaps found in it, and the validation checklist are in
-[docs/02-telemetry-configuration.md](docs/02-telemetry-configuration.md).
+- The lab bridges have no physical port, no host IP address, and IPv6 disabled. Lab guests cannot reach the hypervisor.
+- OPNsense is the only route out of the lab zones. It denies by default and logs every decision.
+- The only path from the zones to the LAN carries target telemetry to Elastic.
+- Internet access and ARTEX-to-target access are toggle rules, **off by default**.
 
-**Detection engine:** Elastic Security rules need Elasticsearch security and a Kibana
-saved-objects encryption key. The 9.5.6 stack has both; the detection engine index was
-created and the privileges API reports an encryption key (2026-11-15).
+## Guests
 
-Infrastructure screenshots pending: `02-elastic-dashboard.png`, `03-agent-enrollment.png`, `04-windows-logs.png`.
+| Guest | Role | Network |
+|---|---|---|
+| VM 100 `mgmt` | Admin workstation. The only host allowed into the lab zones (SSH, target ports) | LAN |
+| VM 101 `opnsense` | Zone firewall, DNS, NTP, syslog source | LAN (WAN side), AI, Targets, SOC |
+| VM 102 `soc-elastic` | Elasticsearch, Kibana, Fleet Server, Logstash | LAN |
+| SOC endpoints | Linux (Filebeat) and Windows 11 (Sysmon + Winlogbeat) telemetry sources, run on demand | LAN |
+| VM 141 `artex01` | ARTEX panel and runner. Each task runs in a disposable sandboxed container | AI |
+| LXC 142 `ollama01` | Local LLM, reached through an nginx allowlist proxy | AI |
+| VM 150 `artex-targets` | Vulnerable applications bound to the zone address, plus Elastic Agent | Targets |
 
-Creating detection rules and verifying alerts are exercise steps. They are documented in the
-[detection-engineering track](https://github.com/Adrin0/ai-lab-experiments/tree/main/tracks/detection-engineering).
+The guests in the AI and Targets zones run only when needed (`onboot 0`). Each has a baseline snapshot for rollback.
+
+## Deployment
+
+Deploy in this order. Each step links to its configuration files and full instructions.
+
+| # | Step | Files |
+|---|---|---|
+| 1 | **Elastic stack** on VM 102: Docker Compose with TLS and security enabled, then Logstash and the Filebeat templates | [infrastructure/elk/](infrastructure/elk/), [infrastructure/README.md](infrastructure/README.md) |
+| 2 | **SOC endpoints**: Linux with Filebeat; Windows 11 built unattended, with Sysmon and Winlogbeat | [linux-endpoint/](infrastructure/linux-endpoint/), [windows-endpoint/](infrastructure/windows-endpoint/README.md) |
+| 3 | **Lab bridges** on the Proxmox host (`vmbr0` is not touched) | [artex-bridges.interfaces](infrastructure/proxmox/artex-bridges.interfaces) |
+| 4 | **OPNsense** interfaces and API access from the console, then aliases, rules, NAT and remote syslog through the API | [console setup](infrastructure/opnsense/artex-console-setup.md), [automation/opnsense/](automation/opnsense/) |
+| 5 | **Targets VM**: Ubuntu cloud image, Docker, then the Compose stack | [artex-targets/](infrastructure/artex-targets/target-inventory.md), [install-docker.sh](automation/targets/install-docker.sh) |
+| 6 | **Monitoring**: Fleet policies, Elastic Agent on the targets VM, OPNsense syslog receiver, ingest pipelines, Kibana dashboard | [elastic-agent/](infrastructure/elastic-agent/artex-monitoring.md), [automation/elastic/](automation/elastic/) |
+| 7 | **GPU and local LLM**: NVIDIA driver on the host, device passthrough to the LXC, Ollama, nginx proxy, nftables | [proxmox/gpu/](infrastructure/proxmox/gpu/), [ollama/](infrastructure/ollama/README.md) |
+| 8 | **ARTEX**: pinned commit, built from source, sandbox required, UI bound to localhost only | [artex/](infrastructure/artex/README.md), [automation/artex/](automation/artex/) |
+| 9 | **Validate** containment and the emergency stop before any use | [validation/](#validation) |
+
+The full design, firewall policy, rollback and known limitations of the isolated zones are in
+[docs/08-artex-research-environment.md](docs/08-artex-research-environment.md). The SOC architecture and telemetry
+pipeline are in [docs/01](docs/01-lab-architecture.md) and [docs/02](docs/02-telemetry-configuration.md).
+
+## Configuration
+
+**Firewall toggles** (OPNsense, all off by default). Switch them with `automation/opnsense/artex_toggle.py <NAME> on|off`:
+
+| Toggle | Opens |
+|---|---|
+| `EXERCISE_ARTEX` | ARTEX → target application ports, for an approved run only |
+| `MAINT_AI` / `MAINT_TGT` / `MAINT_OLLAMA` | Temporary internet access for updates to that zone or guest |
+
+**Elastic ingress** (VM 102 host firewall, allowlist):
+
+| Port | Service | Allowed from |
+|---|---|---|
+| 5601, 9200 | Kibana, Elasticsearch (HTTPS) | Admin hosts. Fleet agents also use 9200 |
+| 8220 | Fleet Server | Fleet agents, including the Targets zone through OPNsense NAT |
+| 5044 | Logstash Beats input | SOC endpoints |
+| 5140/udp | Syslog receiver (Elastic Agent) | OPNsense |
+
+**Access:**
+- Admin access to the lab zones goes through the mgmt VM only. The ARTEX UI is reached over an SSH tunnel.
+- Lab guests are managed from the Proxmox host through the QEMU guest agent. The host has no network path into the zones.
+
+**Secrets:**
+- No credentials are stored in this repository. Passwords and tokens are generated on each VM in `.env` files with mode 600.
+- `*.example` files list variable names only.
+- The automation scripts read API keys from a git-ignored `secrets/` directory.
+
+## Validation
+
+| Check | Result | Record |
+|---|---|---|
+| Containment from inside each zone: LAN, host, IPv6, cross-zone, internet, DNS bypass | Targets 30/30, AI 31/31, re-run from the ARTEX VM 31/31 | [network-isolation-2026-12-03.md](validation/network-isolation-2026-12-03.md) |
+| Telemetry from the targets and OPNsense indexed with the expected fields | Verified 2026-12-03 | [artex-monitoring.md](infrastructure/elastic-agent/artex-monitoring.md) |
+| ARTEX emergency stop | Pass | [killswitch-test-2026-12-04.md](validation/killswitch-test-2026-12-04.md) |
+| SOC stack health and endpoint ingestion | See the verification table | [docs/01](docs/01-lab-architecture.md#verification-state) |
+
+Probe script: [validation/scripts/probe-tests.sh](validation/scripts/probe-tests.sh). A failed containment check blocks use of the lab.
+Open items are listed in [PROJECT_STATUS.md](PROJECT_STATUS.md), and changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| [docs/01-lab-architecture.md](docs/01-lab-architecture.md) | Guests, network, and the verification-state table |
-| [docs/02-telemetry-configuration.md](docs/02-telemetry-configuration.md) | Telemetry pipeline, the gaps found in it, and the validation checklist |
-| [docs/08-artex-research-environment.md](docs/08-artex-research-environment.md) | ARTEX zones: topology, firewall policy, telemetry, containment, emergency stop, rollback |
-| [docs/screenshot-checklist.md](docs/screenshot-checklist.md) | Infrastructure screenshot inventory |
-| [infrastructure/](infrastructure/README.md) | Elastic Compose stack, Logstash pipeline, endpoint shipper configs and setup scripts; ARTEX bridges, OPNsense, targets, Elastic Agent, Ollama and ARTEX configs |
-| [automation/](automation/README.md) | OPNsense, Fleet and Kibana API scripts and guest-agent helpers that built the ARTEX environment |
-| [validation/](validation/) | Containment results, kill-switch test, probe scripts |
-| [scripts/check_docs.py](scripts/check_docs.py) | Documentation checks |
-| `screenshots/` | Authentic lab captures (architecture, Elastic setup) |
-| [CHANGELOG.md](CHANGELOG.md) | Notable changes |
+| [docs/](docs/) | Architecture (01), telemetry (02), isolated research zones (08), screenshot checklist |
+| [infrastructure/](infrastructure/README.md) | Configuration files per component: Elastic, endpoints, Proxmox, OPNsense, targets, Elastic Agent, Ollama, ARTEX |
+| [automation/](automation/README.md) | Scripts that applied the configuration through the OPNsense, Fleet and Kibana APIs and the QEMU guest agent |
+| [validation/](validation/) | Containment matrix and results, emergency-stop test, probe scripts |
+| [scripts/check_docs.py](scripts/check_docs.py) | Documentation checks: links, required README sections, JSON, likely secrets, screenshot inventory |
 
-## Relationship to ai-lab-experiments
+Run `python3 scripts/check_docs.py` before each commit. It must report OK.
 
-- [ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments) holds the research content that runs on this lab:
-  - the detection-engineering track (KQL, EQL, alert tuning, investigations)
-  - the ARTEX AI-assisted assessment track, which is planned
-- The detection-engineering material was in this repository until commit `d24e37f` and was moved
-  unchanged. Its earlier history is in this repository's git log; `git show d24e37f` shows the tree before the split.
-- Experiment records name the ai-lab commit or tag of the environment they ran on.
+## Related repository
 
-## Documentation checks
+[ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments) holds everything that runs on this lab:
+- the detection-engineering track: KQL, EQL, alert tuning and investigations
+- the ARTEX AI-assisted pentest research track
 
-Python 3 standard library only.
+The detection-engineering material lived here until commit `d24e37f`, and its history remains in this repository's git log.
+Experiment records name the ai-lab commit or tag of the environment they ran on.
 
-```
-python scripts/check_docs.py
-```
-
-`check_docs.py` checks:
-- relative links and image references
-- the required README sections
-- JSON files
-- likely secrets
-- the screenshot inventory against the files on disk
-
-## License
-
-Not yet selected.
+License: not yet selected.

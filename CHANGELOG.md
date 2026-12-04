@@ -26,7 +26,8 @@ Notable changes to this repository. Dates are ISO 8601.
 
 ### Changed
 
-- README, `docs/01` and `infrastructure/README.md` describe OPNsense and the ARTEX zones. They also note that Fleet now has enrolled agents.
+- README rewritten as a short guide to deployment and configuration: overview diagram, network, guests, deployment order, configuration (toggles, Elastic ports, access, secrets), validation. Detail stays in `docs/` and `infrastructure/`. The `check_docs.py` README sections are updated to match.
+- `docs/01` and `infrastructure/README.md` describe OPNsense and the ARTEX zones. They also note that Fleet now has enrolled agents.
 
 ### Not included
 

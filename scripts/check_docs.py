@@ -27,8 +27,8 @@ IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 # Repository-specific configuration (ai-lab).
 README_CHECKS = {
     "README.md": [
-        "Purpose", "Architecture", "Technology stack", "Lab setup", "Repository layout",
-        "Relationship to ai-lab-experiments", "Documentation checks",
+        "Overview", "Network", "Guests", "Deployment", "Configuration", "Validation",
+        "Repository layout", "Related repository",
     ],
 }
 SCREENSHOT_SETS = [
