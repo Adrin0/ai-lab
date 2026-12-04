@@ -38,8 +38,8 @@ processors:
   - add_host_metadata: ~
 ```
 
-The replacement is [infrastructure/windows-endpoint/winlogbeat.yml](../infrastructure/windows-endpoint/winlogbeat.yml)
-for Winlogbeat 9.5.6. It adds the PowerShell Operational channel (4103–4106) and the Windows
+The replacement is `infrastructure/windows-endpoint/winlogbeat.yml`
+for Winlogbeat 9.5.6. It is kept out of the repository by `.gitignore`, and no sanitized `*.example.yml` copy has been committed yet. It adds the PowerShell Operational channel (4103–4106) and the Windows
 PowerShell channel, and ships to `192.168.1.60:5044`. Upgrade steps are in
 [infrastructure/windows-endpoint/README.md](../infrastructure/windows-endpoint/README.md).
 

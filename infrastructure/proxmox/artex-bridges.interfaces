@@ -1,0 +1,47 @@
+# --- APPLIED 2026-12-03 to /etc/network/interfaces (backup: /root/interfaces.pre-artex.bak). ARTEX research environment (extends CS-2, ADR-001) ---
+# Append to /etc/network/interfaces after: cp /etc/network/interfaces /root/interfaces.pre-artex.bak
+# Then: ifreload -a -n  (dry run)  ->  ifreload -a
+# vmbr0 is NOT touched. No bridge has a physical port or a host IPv4 address.
+# IPv6 is disabled on each bridge so the host gets no fe80:: link-local address there
+# (otherwise sshd/pveproxy listening on :: would be reachable from lab VMs; risk N1).
+# Rollback: cp /root/interfaces.pre-artex.bak /etc/network/interfaces && ifreload -a
+
+auto vmbr10
+iface vmbr10 inet manual
+	bridge-ports none
+	bridge-stp off
+	bridge-fd 0
+	post-up sysctl -qw net.ipv6.conf.$IFACE.disable_ipv6=1
+#Lab Enterprise 10.10.10.0/24 (reserved, unused)
+
+auto vmbr20
+iface vmbr20 inet manual
+	bridge-ports none
+	bridge-stp off
+	bridge-fd 0
+	post-up sysctl -qw net.ipv6.conf.$IFACE.disable_ipv6=1
+#Lab SOC 10.10.20.0/24 (reserved, OPNsense .1 only)
+
+auto vmbr30
+iface vmbr30 inet manual
+	bridge-ports none
+	bridge-stp off
+	bridge-fd 0
+	post-up sysctl -qw net.ipv6.conf.$IFACE.disable_ipv6=1
+#Lab Adversary 10.10.30.0/24 (reserved, unused)
+
+auto vmbr40
+iface vmbr40 inet manual
+	bridge-ports none
+	bridge-stp off
+	bridge-fd 0
+	post-up sysctl -qw net.ipv6.conf.$IFACE.disable_ipv6=1
+#Lab AI / ARTEX 10.10.40.0/24 (VM 141 artex01 .10)
+
+auto vmbr50
+iface vmbr50 inet manual
+	bridge-ports none
+	bridge-stp off
+	bridge-fd 0
+	post-up sysctl -qw net.ipv6.conf.$IFACE.disable_ipv6=1
+#Lab Targets 10.10.50.0/24 (VM 150 artex-targets .10)

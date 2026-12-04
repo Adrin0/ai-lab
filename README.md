@@ -1,295 +1,167 @@
-# SOC Detection Engineering: KQL, EQL, and Alert Noise Reduction
+# AI Lab: Infrastructure
 
-Hands-on SOC detection engineering lab featuring KQL threat hunting, EQL behavioral
-detections, alert tuning, false-positive reduction, and MITRE ATT&CK validation using
-Elastic Security.
+How a single-host Proxmox VE security lab is deployed and configured. It has segmented network zones behind
+OPNsense, an Elastic SIEM, a local LLM on the host GPU, and an isolated zone for vulnerable targets.
 
-> **Project state (2026-11-15): infrastructure deployed, no exercises run yet.**
-> The repository contains the lab documentation, eight KQL hunts, six draft detections, a
-> tuning experiment plan, and the tooling to measure results. Every query and rule is an
-> untested draft, there are no screenshots, and there are no measured results. Nothing here
-> is presented as completed work unless it says "Verified" with its evidence.
-> Current status and blockers: [PROJECT_STATUS.md](PROJECT_STATUS.md).
+This repository covers infrastructure only. Detection engineering, AI-assisted pentest research and all
+experiment results are in **[ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments)**.
 
 ## Contents
 
-1. [Project overview](#1-project-overview)
-2. [Architecture](#2-architecture)
-3. [Technology stack](#3-technology-stack)
-4. [Lab setup](#4-lab-setup)
-5. [KQL exercises](#5-kql-exercises)
-6. [EQL exercises](#6-eql-exercises)
-7. [Alert tuning](#7-alert-tuning)
-8. [MITRE ATT&CK mapping](#8-mitre-attck-mapping)
-9. [Investigation case studies](#9-investigation-case-studies)
-10. [Key findings](#10-key-findings)
-11. [Future development](#11-future-development)
+1. [Overview](#overview)
+2. [Network](#network)
+3. [Guests](#guests)
+4. [Deployment](#deployment)
+5. [Configuration](#configuration)
+6. [Validation](#validation)
+7. [Repository layout](#repository-layout)
+8. [Related repository](#related-repository)
 
-## 1. Project overview
-
-This project simulates SOC detection engineering work in a home lab built on Proxmox VE:
-collecting endpoint telemetry, hunting through it, writing detections, and then doing the
-part that takes most of a detection engineer's time, which is making those detections quiet
-enough to be useful without making them blind.
-
-Goals:
-
-- Develop practical KQL querying skills.
-- Write behavioral EQL detections.
-- Investigate Windows and Linux telemetry.
-- Create custom Elastic Security detection rules.
-- Identify false positives.
-- Tune rules to reduce alert noise.
-- Measure precision and recall against a ground-truth record.
-- Validate detections through controlled, benign simulations.
-- Document investigations and lessons learned.
-
-Working rules for this repository: results are only recorded from labeled data, screenshots
-are only authentic captures from the lab, and a rule firing is treated as a pattern match,
-not as proof of an attack.
-
-## 2. Architecture
-
-**Deployed 2026-11-15; Windows endpoint moved into Proxmox as VM 104 on 2026-11-17.** The
-Elastic 9.5.6 stack (VM 102) and the Linux endpoint (VM 103) are running and verified; Windows
-telemetry from VM 104 is not verified yet. Details and the verification table are
-in [docs/01-lab-architecture.md](docs/01-lab-architecture.md); deployment files are in
-[infrastructure/](infrastructure/README.md).
+## Overview
 
 ```mermaid
-flowchart LR
-    subgraph PVE["Proxmox VE host hadron - vmbr0, 192.168.1.0/24"]
-        subgraph ELK["VM 102 soc-elastic - 192.168.1.60, Elastic 9.5.6"]
-            LS["Logstash :5044"] --> ES[("Elasticsearch")]
-            ES --> KB["Kibana / Elastic Security"]
-        end
-        LNX["VM 103 Linux endpoint - .61<br/>Filebeat"]
-        WIN["VM 104 Windows 11 endpoint - .62<br/>Sysmon + Winlogbeat"]
+flowchart TB
+    subgraph LAN["Home LAN 192.168.1.0/24 (vmbr0)"]
+        RTR["Router"]
+        MGMT["VM 100 mgmt<br/>admin workstation"]
+        ELK["VM 102 soc-elastic<br/>Elasticsearch, Kibana,<br/>Fleet, Logstash 9.5.6"]
+        EP["SOC endpoints<br/>Linux + Windows<br/>Beats → Logstash"]
     end
-    WIN --> LS
-    LNX --> LS
-    KB --> DR["Detection rules<br/>KQL / EQL / threshold"]
-    DR --> AN["Analyst investigation"]
+    OPN["VM 101 OPNsense<br/>default-deny zone firewall"]
+    subgraph AI["AI zone 10.10.40.0/24 (vmbr40)"]
+        ARTEX["VM 141 ARTEX"]
+        LLM["LXC 142 Ollama<br/>RTX 2060 SUPER"]
+    end
+    subgraph TG["Targets zone 10.10.50.0/24 (vmbr50)"]
+        TGT["VM 150 vulnerable apps<br/>+ Elastic Agent"]
+    end
+    RTR --- OPN
+    EP --> ELK
+    OPN --- AI
+    OPN --- TG
+    ARTEX --> LLM
+    ARTEX -. "off by default" .-> TGT
+    TGT -- "telemetry only" --> ELK
+    OPN -- "firewall logs" --> ELK
 ```
 
-The original plan called for Elastic Agent. The lab ships with Beats (Winlogbeat on Windows,
-Filebeat on Linux) through Logstash; a Fleet Server also runs but has no enrolled agents.
-The lab guests share the home LAN bridge and are not network-isolated; VM 102 has a host
-allowlist, and isolation on a dedicated bridge is a planned change.
+| Layer | Technology |
+|---|---|
+| Host | Proxmox VE 9.2: Intel i3-9100F (4 threads), 31 GiB RAM, NVIDIA RTX 2060 SUPER 8 GB |
+| Network | Linux bridges, OPNsense 25.7 |
+| SIEM | Elastic Stack 9.5.6 (Docker Compose), Fleet-managed Elastic Agent, Beats, Logstash |
+| Endpoints | Ubuntu 24.04 with Filebeat; Windows 11 with Sysmon and Winlogbeat |
+| AI | Ollama with `qwen2.5:7b`, in an unprivileged LXC with GPU passthrough; [ARTEX](https://github.com/BaaRai/ARTEX) on Docker |
+| Targets | OWASP Juice Shop, DVWA, VAmPI, and an nginx control site, all digest-pinned in Docker Compose |
 
 ![Proxmox guest inventory](screenshots/architecture/01-proxmox-inventory.png)
 
-## 3. Technology stack
+## Network
 
-| Technology | Purpose |
+| Bridge | Zone | Subnet | Purpose |
+|---|---|---|---|
+| `vmbr0` | Home LAN | 192.168.1.0/24 | Proxmox management, mgmt VM, Elastic, SOC endpoints, OPNsense WAN |
+| `vmbr40` | AI | 10.10.40.0/24 | ARTEX and the local LLM |
+| `vmbr50` | Targets | 10.10.50.0/24 | Intentionally vulnerable applications |
+| `vmbr20` | SOC | 10.10.20.0/24 | Reserved for moving the SOC endpoints behind OPNsense |
+
+- The lab bridges have no physical port, no host IP address, and IPv6 disabled. Lab guests cannot reach the hypervisor.
+- OPNsense is the only route out of the lab zones. It denies by default and logs every decision.
+- The only path from the zones to the LAN carries target telemetry to Elastic.
+- Internet access and ARTEX-to-target access are toggle rules, **off by default**.
+
+## Guests
+
+| Guest | Role | Network |
+|---|---|---|
+| VM 100 `mgmt` | Admin workstation. The only host allowed into the lab zones (SSH, target ports) | LAN |
+| VM 101 `opnsense` | Zone firewall, DNS, NTP, syslog source | LAN (WAN side), AI, Targets, SOC |
+| VM 102 `soc-elastic` | Elasticsearch, Kibana, Fleet Server, Logstash | LAN |
+| SOC endpoints | Linux (Filebeat) and Windows 11 (Sysmon + Winlogbeat) telemetry sources, run on demand | LAN |
+| VM 141 `artex01` | ARTEX panel and runner. Each task runs in a disposable sandboxed container | AI |
+| LXC 142 `ollama01` | Local LLM, reached through an nginx allowlist proxy | AI |
+| VM 150 `artex-targets` | Vulnerable applications bound to the zone address, plus Elastic Agent | Targets |
+
+The guests in the AI and Targets zones run only when needed (`onboot 0`). Each has a baseline snapshot for rollback.
+
+## Deployment
+
+Deploy in this order. Each step links to its configuration files and full instructions.
+
+| # | Step | Files |
+|---|---|---|
+| 1 | **Elastic stack** on VM 102: Docker Compose with TLS and security enabled, then Logstash and the Filebeat templates | [infrastructure/elk/](infrastructure/elk/), [infrastructure/README.md](infrastructure/README.md) |
+| 2 | **SOC endpoints**: Linux with Filebeat; Windows 11 built unattended, with Sysmon and Winlogbeat | [linux-endpoint/](infrastructure/linux-endpoint/), [windows-endpoint/](infrastructure/windows-endpoint/README.md) |
+| 3 | **Lab bridges** on the Proxmox host (`vmbr0` is not touched) | [artex-bridges.interfaces](infrastructure/proxmox/artex-bridges.interfaces) |
+| 4 | **OPNsense** interfaces and API access from the console, then aliases, rules, NAT and remote syslog through the API | [console setup](infrastructure/opnsense/artex-console-setup.md), [automation/opnsense/](automation/opnsense/) |
+| 5 | **Targets VM**: Ubuntu cloud image, Docker, then the Compose stack | [artex-targets/](infrastructure/artex-targets/target-inventory.md), [install-docker.sh](automation/targets/install-docker.sh) |
+| 6 | **Monitoring**: Fleet policies, Elastic Agent on the targets VM, OPNsense syslog receiver, ingest pipelines, Kibana dashboard | [elastic-agent/](infrastructure/elastic-agent/artex-monitoring.md), [automation/elastic/](automation/elastic/) |
+| 7 | **GPU and local LLM**: NVIDIA driver on the host, device passthrough to the LXC, Ollama, nginx proxy, nftables | [proxmox/gpu/](infrastructure/proxmox/gpu/), [ollama/](infrastructure/ollama/README.md) |
+| 8 | **ARTEX**: pinned commit, built from source, sandbox required, UI bound to localhost only | [artex/](infrastructure/artex/README.md), [automation/artex/](automation/artex/) |
+| 9 | **Validate** containment and the emergency stop before any use | [validation/](#validation) |
+
+The full design, firewall policy, rollback and known limitations of the isolated zones are in
+[docs/08-artex-research-environment.md](docs/08-artex-research-environment.md). The SOC architecture and telemetry
+pipeline are in [docs/01](docs/01-lab-architecture.md) and [docs/02](docs/02-telemetry-configuration.md).
+
+## Configuration
+
+**Firewall toggles** (OPNsense, all off by default). Switch them with `automation/opnsense/artex_toggle.py <NAME> on|off`:
+
+| Toggle | Opens |
 |---|---|
-| Proxmox VE | Virtualization |
-| Windows 11 | Endpoint telemetry |
-| Ubuntu 24.04 VM | Linux telemetry |
-| Sysmon | Windows process monitoring |
-| Winlogbeat / Filebeat 9.5.6 (Elastic Agent planned) | Event collection |
-| Logstash | Event routing |
-| Elasticsearch | Event storage and search |
-| Kibana | Investigation interface |
-| Elastic Security | SIEM and detection rules |
-| KQL | Event filtering |
-| EQL | Event sequence correlation |
-| MITRE ATT&CK | Detection classification |
+| `EXERCISE_ARTEX` | ARTEX → target application ports, for an approved run only |
+| `MAINT_AI` / `MAINT_TGT` / `MAINT_OLLAMA` | Temporary internet access for updates to that zone or guest |
 
-## 4. Lab setup
+**Elastic ingress** (VM 102 host firewall, allowlist):
 
-Steps in the order they are performed. "Verified" means checked directly, with the evidence
-in [docs/01-lab-architecture.md](docs/01-lab-architecture.md#verification-state). Everything
-else is not yet confirmed for this project.
-
-| # | Step | How | State |
-|---|---|---|---|
-| 1 | Create the guests | VM 102 `soc-elastic` (stack), VM 103 `soc-linux-ep` (Linux endpoint); Windows 11 endpoint on the LAN (replaced by VM 104 `soc-win-ep` on 2026-11-17) | **Verified** 2026-11-15 |
-| 2 | Configure network isolation | Move lab guests to a dedicated bridge or VLAN with no route to the home LAN | **Not done.** Guests share the LAN bridge; VM 102 has a host allowlist |
-| 3 | Install Elastic components | Elasticsearch, Kibana, Fleet Server, Logstash 9.5.6 via Docker Compose on VM 102 | **Verified** 2026-11-15, all healthy |
-| 4 | Enroll endpoint shippers | Filebeat 9.5.6 on VM 103; Winlogbeat 9.5.6 on Windows ([manual steps](infrastructure/windows-endpoint/README.md)) | Linux: configured, **blocked** by VM 102 firewall on 5044. Windows: 7.17.26 must be upgraded |
-| 5 | Configure Sysmon | `sysmon64.exe -accepteula -i sysmonconfig.xml` (SwiftOnSecurity config) | Service running (Verified) |
-| 6 | Validate Windows event ingestion | `GET winlogbeat-*/_count`, then inspect a Sysmon Event ID 1 document | Pending |
-| 7 | Validate Linux event ingestion | Discover on `filebeat-*`: `event.dataset: "system.auth"` | Pending |
-| 8 | Access Kibana Discover | `https://192.168.1.60:5601` as `soc_analyst`, create `winlogbeat-*` and `filebeat-*` data views | Kibana reachable; data views pending |
-| 9 | Create a detection rule | Security, Rules, Create new rule; start with DET-001 | Unblocked: detection engine verified |
-| 10 | Verify alert generation | Run the DET-001 simulation and confirm an alert | Pending |
-
-Telemetry configuration, the gaps found in it, and the validation checklist are in
-[docs/02-telemetry-configuration.md](docs/02-telemetry-configuration.md).
-
-**Detection engine:** Elastic Security rules need Elasticsearch security and a Kibana
-saved-objects encryption key. The 9.5.6 stack has both; the detection engine index was
-created and the privileges API reports an encryption key (2026-11-15).
-
-Screenshots pending: `02-elastic-dashboard.png`, `03-agent-enrollment.png`, `04-windows-logs.png`.
-
-## 5. KQL exercises
-
-Eight hunting exercises. Each has an objective, query, required ECS fields, expected results,
-screenshot slot, investigation questions, limitations, and status in
-[docs/03-kql-fundamentals.md](docs/03-kql-fundamentals.md). Queries are saved in
-[detection-rules/kql/](detection-rules/kql/).
-
-| ID | Exercise | Data | Status |
-|---|---|---|---|
-| KQL-01 | Failed Windows logins | Security 4625 | Not started, untested |
-| KQL-02 | Successful Windows logins | Security 4624 | Not started, untested |
-| KQL-03 | PowerShell execution | Sysmon 1 | Not started, untested |
-| KQL-04 | Suspicious command-line arguments | Sysmon 1 | Not started, untested |
-| KQL-05 | Unusual process activity | Sysmon 1 | Not started, untested |
-| KQL-06 | Network connections | Sysmon 3 | Not started, untested |
-| KQL-07 | Linux authentication failures | Filebeat system module | Not started, untested |
-| KQL-08 | Administrative account activity | Security 4672, 47xx | Not started, untested |
-
-Example (KQL-01):
-
-```
-event.provider: "Microsoft-Windows-Security-Auditing" and event.code: "4625"
-```
-
-Screenshots pending: `05-kql-failed-logins.png`, `06-kql-powershell.png`.
-
-## 6. EQL exercises
-
-KQL filters individual documents. EQL matches events by category and can require several
-events to occur in order, on the same entity, within a time span. A sequence looks like this:
-
-```
-sequence by host.name, user.name with maxspan=5m
-  [authentication where event.code == "4625"]
-  [authentication where event.code == "4625"]
-  [authentication where event.code == "4625"]
-  [authentication where event.code == "4624"]
-```
-
-Each bracket is one event; the events must occur in that order, share the `by` values, and
-fit inside `maxspan`. They do not have to be adjacent. Full explanation and all rules:
-[docs/04-eql-detection-engineering.md](docs/04-eql-detection-engineering.md).
-
-| ID | Exercise | Type | Status |
-|---|---|---|---|
-| [DET-002](docs/detections/DET-002-office-spawns-shell.md) | Office application spawning PowerShell | Event | Untested |
-| [DET-003](docs/detections/DET-003-auth-failures-then-success.md) | Authentication failures followed by success | Sequence | Untested |
-| [DET-004](docs/detections/DET-004-powershell-then-network.md) | PowerShell execution followed by network activity | Sequence | Untested |
-| [DET-005](docs/detections/DET-005-script-host-spawns-shell.md) | Suspicious process ancestry | Event | Untested |
-| [DET-006](docs/detections/DET-006-discovery-burst.md) | Correlated activity on a single host | Sequence | Untested |
-
-"Untested" means the syntax follows the Elasticsearch EQL reference but has not been run
-against the lab's 9.5.6 stack. EQL depends on `event.category`, which Winlogbeat only
-produces through its routing ingest pipeline; see [docs/02](docs/02-telemetry-configuration.md).
-
-Screenshots pending: `07-eql-rule.png`, `08-eql-alert.png`.
-
-## 7. Alert tuning
-
-**Baseline → Collect alerts → Label results → Identify noise → Tune rule → Retest → Compare metrics**
-
-The method, the definitions used (true and false positives, false negatives, precision,
-recall, threshold tuning, rule exceptions, alert suppression, risk scoring, detection
-coverage regression), and the first experiment are in
-[docs/05-alert-tuning.md](docs/05-alert-tuning.md).
-
-**Experiment DET-001: Reducing Authentication Alert Noise Without Losing Detection Coverage.**
-Five stages against a threshold rule on failed logons: baseline, threshold adjustment, a
-narrow exception, alert suppression, and a regression test. Simulated activity uses
-dedicated local test accounts on the lab endpoint and is logged to a ground-truth file so
-that false negatives can be counted.
-
-| Metric | Baseline | Tuned |
+| Port | Service | Allowed from |
 |---|---|---|
-| Total alerts | Pending | Pending |
-| True positives | Pending | Pending |
-| False positives | Pending | Pending |
-| False negatives | Pending | Pending |
-| Precision | Pending | Pending |
-| Recall | Pending | Pending |
+| 5601, 9200 | Kibana, Elasticsearch (HTTPS) | Admin hosts. Fleet agents also use 9200 |
+| 8220 | Fleet Server | Fleet agents, including the Targets zone through OPNsense NAT |
+| 5044 | Logstash Beats input | SOC endpoints |
+| 5140/udp | Syslog receiver (Elastic Agent) | OPNsense |
 
-Values are filled in only from `scripts/calc_metrics.py` run on committed, labeled data.
-Stage detail: [results/metrics/DET-001-results.md](results/metrics/DET-001-results.md).
+**Access:**
+- Admin access to the lab zones goes through the mgmt VM only. The ARTEX UI is reached over an SSH tunnel.
+- Lab guests are managed from the Proxmox host through the QEMU guest agent. The host has no network path into the zones.
 
-Screenshots pending: `09-baseline-alerts.png`, `10-tuned-alerts.png`, `12-detection-metrics.png`.
+**Secrets:**
+- No credentials are stored in this repository. Passwords and tokens are generated on each VM in `.env` files with mode 600.
+- `*.example` files list variable names only.
+- The automation scripts read API keys from a git-ignored `secrets/` directory.
 
-## 8. MITRE ATT&CK mapping
+## Validation
 
-A mapping states which technique a detection's observable is consistent with. It is a
-classification of the behavior the rule looks for, not a claim that the technique was used:
-that is decided per alert, from evidence.
-
-| Detection | Technique | Observed behavior that justifies the mapping |
+| Check | Result | Record |
 |---|---|---|
-| DET-001 | T1110.001 Brute Force: Password Guessing | Repeated failed logons for one account on one host |
-| DET-002 | T1566.001 Spearphishing Attachment; T1204.002 Malicious File; T1059.001 PowerShell | A document-handling application is the parent of a command interpreter |
-| DET-003 | T1110.001 Password Guessing; T1078 Valid Accounts | Failed logons followed by a successful logon for the same account |
-| DET-004 | T1059.001 PowerShell; T1105 Ingress Tool Transfer | A PowerShell instance connects to a non-private address shortly after starting |
-| DET-005 | T1218 System Binary Proxy Execution (.005 Mshta, .010 Regsvr32, .011 Rundll32); T1059.005 Visual Basic | A signed script host or proxy binary is the parent of a shell |
-| DET-006 | T1033 System Owner/User Discovery; T1087 Account Discovery; T1016 System Network Configuration Discovery; T1082 System Information Discovery | Several discovery utilities run in order by one user within two minutes |
-| KQL-04 | T1027 Obfuscated Files or Information; T1059.001 PowerShell | Encoded or download-related arguments on a command line |
-| KQL-07 | T1110.001 Password Guessing; T1021.004 Remote Services: SSH | Failed SSH authentication on the Linux endpoint |
-| KQL-08 | T1078.003 Valid Accounts: Local Accounts; T1136.001 Create Account: Local Account; T1098 Account Manipulation | Privileged logons, account creation, and group membership changes |
+| Containment from inside each zone: LAN, host, IPv6, cross-zone, internet, DNS bypass | Targets 30/30, AI 31/31, re-run from the ARTEX VM 31/31 | [network-isolation-2026-12-03.md](validation/network-isolation-2026-12-03.md) |
+| Telemetry from the targets and OPNsense indexed with the expected fields | Verified 2026-12-03 | [artex-monitoring.md](infrastructure/elastic-agent/artex-monitoring.md) |
+| ARTEX emergency stop | Pass | [killswitch-test-2026-12-04.md](validation/killswitch-test-2026-12-04.md) |
+| SOC stack health and endpoint ingestion | See the verification table | [docs/01](docs/01-lab-architecture.md#verification-state) |
 
-## 9. Investigation case studies
-
-No investigation has been performed. Each case gets its own report, written from the
-[investigation template](templates/investigation-template.md), covering: incident summary,
-detection source, event timeline, supporting evidence, analyst findings, MITRE mapping,
-response recommendations, rule improvements, and lessons learned.
-
-| Case | Subject | Status |
-|---|---|---|
-| [SOC-001](investigations/SOC-001-authentication/README.md) | Repeated authentication failures | Not started |
-| [SOC-002](investigations/SOC-002-powershell/README.md) | PowerShell with external network activity | Not started |
-| [SOC-003](investigations/SOC-003-process-chain/README.md) | Suspicious process ancestry and discovery | Not started |
-| [SOC-004](investigations/SOC-004-linux-authentication/README.md) | Linux authentication failures | Not started |
-
-Screenshot pending: `11-detection-timeline.png`.
-
-## 10. Key findings
-
-**Pending results.** No experiment has been completed, so there are no findings about alert
-volume, detection quality, or analyst workload to report.
-
-What exists so far are configuration observations made while preparing the lab, recorded in
-[docs/07-lessons-learned.md](docs/07-lessons-learned.md). The main one: the Windows sensor's
-services were running while delivery to Logstash was failing, and the shipper configuration
-likely omits the processors that produce the ECS fields the detections depend on. Both would
-make a detection look quiet for the wrong reason.
-
-## 11. Future development
-
-- Additional EQL correlations (lateral movement, persistence, `until` conditions).
-- Automated detection validation: scripted simulations with pass/fail checks per rule.
-- Expanded enterprise telemetry: Elastic Agent and Fleet, PowerShell script block logging, DNS, additional endpoints, network isolation for the lab segment.
-- Threat intelligence enrichment of network and hash indicators.
-- Padronium AI-assisted investigation: alert explanation and triage support, scored against these scenarios.
-- AI security detection scenarios: detections for misuse of LLM tooling and prompt-injection activity in logs.
+Probe script: [validation/scripts/probe-tests.sh](validation/scripts/probe-tests.sh). A failed containment check blocks use of the lab.
+Open items are listed in [PROJECT_STATUS.md](PROJECT_STATUS.md), and changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| [docs/](docs/) | Architecture, telemetry, KQL, EQL, tuning, validation, lessons learned, screenshot checklist |
-| [docs/detections/](docs/detections/) | One record per detection |
-| [detection-rules/](detection-rules/) | Query and rule files (`kql/`, `eql/`, `threshold/`) |
-| [investigations/](investigations/) | Case reports |
-| [templates/](templates/) | Investigation, detection, and tuning report templates; CSV headers |
-| [results/](results/) | Ground truth, labeled alerts, and metrics per experiment |
-| [datasets/](datasets/README.md) | Synthetic or sanitized samples only |
-| [scripts/](scripts/) | Documentation checks, metrics calculation, DET-001 simulation |
-| `screenshots/` | Authentic lab captures, by area |
+| [docs/](docs/) | Architecture (01), telemetry (02), isolated research zones (08), screenshot checklist |
+| [infrastructure/](infrastructure/README.md) | Configuration files per component: Elastic, endpoints, Proxmox, OPNsense, targets, Elastic Agent, Ollama, ARTEX |
+| [automation/](automation/README.md) | Scripts that applied the configuration through the OPNsense, Fleet and Kibana APIs and the QEMU guest agent |
+| [validation/](validation/) | Containment matrix and results, emergency-stop test, probe scripts |
+| [scripts/check_docs.py](scripts/check_docs.py) | Documentation checks: links, required README sections, JSON, likely secrets, screenshot inventory |
 
-## Documentation checks
+Run `python3 scripts/check_docs.py` before each commit. It must report OK.
 
-Python 3 standard library only.
+## Related repository
 
-```
-python scripts/check_docs.py
-python scripts/calc_metrics.py --ground-truth <ground-truth.csv> --alerts <alerts-labeled.csv>
-```
+[ai-lab-experiments](https://github.com/Adrin0/ai-lab-experiments) holds everything that runs on this lab:
+- the detection-engineering track: KQL, EQL, alert tuning and investigations
+- the ARTEX AI-assisted pentest research track
 
-`check_docs.py` validates relative links and image references, required README sections,
-JSON files, likely secrets, and the screenshot inventory against the files on disk.
+The detection-engineering material lived here until commit `d24e37f`, and its history remains in this repository's git log.
+Experiment records name the ai-lab commit or tag of the environment they ran on.
 
-## License
-
-Not yet selected.
+License: not yet selected.

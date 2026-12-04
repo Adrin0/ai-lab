@@ -5,10 +5,10 @@
 
 Checks:
   1. Relative Markdown links and image references resolve to real files.
-  2. README.md contains the required sections.
+  2. Each README listed in README_CHECKS contains its required sections.
   3. Every .json file parses.
   4. No likely secrets in repository files (private IPv4 addresses are warnings).
-  5. Screenshot inventory in docs/screenshot-checklist.md matches the files on disk.
+  5. Each screenshot checklist in SCREENSHOT_SETS matches the files on disk.
 
 Exit code 1 if any check fails. Missing screenshots marked Pending are reported, not failed.
 """
@@ -24,10 +24,15 @@ TEXT_SUFFIXES = {".md", ".json", ".ndjson", ".yml", ".yaml", ".py", ".ps1", ".sh
                  ".eql", ".csv", ".txt", ".toml", ".conf", ".xml", ""}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
-README_SECTIONS = [
-    "Project overview", "Architecture", "Technology stack", "Lab setup", "KQL exercises",
-    "EQL exercises", "Alert tuning", "MITRE ATT&CK mapping", "Investigation case studies",
-    "Key findings", "Future development",
+# Repository-specific configuration (ai-lab).
+README_CHECKS = {
+    "README.md": [
+        "Overview", "Network", "Guests", "Deployment", "Configuration", "Validation",
+        "Repository layout", "Related repository",
+    ],
+}
+SCREENSHOT_SETS = [
+    ("docs/screenshot-checklist.md", "screenshots"),
 ]
 
 LINK_RE = re.compile(r"(!?)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
@@ -75,14 +80,15 @@ def check_links(errors):
 
 
 def check_readme(errors):
-    readme = ROOT / "README.md"
-    if not readme.exists():
-        errors.append("README.md is missing")
-        return
-    headings = [h.lower() for h in re.findall(r"^#{1,6}\s+(.*)$", readme.read_text(encoding="utf-8"), re.M)]
-    for section in README_SECTIONS:
-        if not any(section.lower() in h for h in headings):
-            errors.append(f"README.md is missing a required section: {section}")
+    for name, sections in README_CHECKS.items():
+        readme = ROOT / name
+        if not readme.exists():
+            errors.append(f"{name} is missing")
+            continue
+        headings = [h.lower() for h in re.findall(r"^#{1,6}\s+(.*)$", readme.read_text(encoding="utf-8"), re.M)]
+        for section in sections:
+            if not any(section.lower() in h for h in headings):
+                errors.append(f"{name} is missing a required section: {section}")
 
 
 def check_json(errors):
@@ -114,10 +120,17 @@ def check_secrets(errors, warnings):
 
 
 def check_screenshots(errors, warnings):
-    checklist = ROOT / "docs" / "screenshot-checklist.md"
-    shots_dir = ROOT / "screenshots"
+    captured, pending = [], []
+    for checklist_rel, shots_rel in SCREENSHOT_SETS:
+        c, p = check_screenshot_set(ROOT / checklist_rel, ROOT / shots_rel, errors, warnings)
+        captured += c
+        pending += p
+    return captured, pending
+
+
+def check_screenshot_set(checklist, shots_dir, errors, warnings):
     if not checklist.exists():
-        errors.append("docs/screenshot-checklist.md is missing")
+        errors.append(f"{rel(checklist)} is missing")
         return [], []
     on_disk = {p.name: p for p in shots_dir.rglob("*")
                if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES and "_unredacted" not in p.parts}
@@ -136,9 +149,9 @@ def check_screenshots(errors, warnings):
         else:
             pending.append(name)
             if status == "captured":
-                errors.append(f"checklist marks {name} Captured but screenshots/{folder}/{name} does not exist")
+                errors.append(f"checklist marks {name} Captured but {rel(expected)} does not exist")
             elif name in on_disk:
-                errors.append(f"screenshot {name} is in {rel(on_disk[name].parent)}, expected screenshots/{folder}")
+                errors.append(f"screenshot {name} is in {rel(on_disk[name].parent)}, expected {rel(shots_dir / folder)}")
     for name in sorted(set(on_disk) - listed):
         warnings.append(f"screenshot not in the checklist: {rel(on_disk[name])}")
     return captured, pending

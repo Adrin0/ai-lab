@@ -1,3 +1,0 @@
-process where event.type == "start" and
-  process.parent.name : ("winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "msaccess.exe") and
-  process.name : ("powershell.exe", "pwsh.exe", "cmd.exe", "wscript.exe", "cscript.exe", "mshta.exe")
