@@ -20,7 +20,7 @@ Added alongside VM 102. The full description is in [docs/08](../docs/08-artex-re
 
 | Guest | Role | Address | Files |
 |---|---|---|---|
-| VM 101 `opnsense` | Zone firewall | WAN 192.168.1.50; 10.10.40.1, 10.10.50.1, 10.10.20.1 | [opnsense/](opnsense/), [../automation/opnsense/](../automation/opnsense/) |
+| VM 101 `opnsense` | Zone firewall | WAN 192.168.1.50; 10.10.40.1, 10.10.50.1 | [opnsense/](opnsense/), [../automation/opnsense/](../automation/opnsense/) |
 | VM 141 `artex01` | ARTEX | 10.10.40.10 | [artex/](artex/README.md) |
 | LXC 142 `ollama01` | Local LLM | 10.10.40.20 | [ollama/](ollama/README.md), [proxmox/gpu/](proxmox/gpu/) |
 | VM 150 `artex-targets` | Vulnerable targets + Elastic Agent | 10.10.50.10 | [artex-targets/](artex-targets/target-inventory.md) |
@@ -79,5 +79,4 @@ is `SOC_ANALYST_PASSWORD` in `/opt/elastic/.env`.
 ## Open items
 
 - Beats → Logstash traffic is plaintext on the LAN.
-- The lab is not network-isolated (the move to vmbr20 / 10.10.20.10 is planned; certificates
-  already carry that address).
+- VM 102 is on the home LAN, not behind OPNsense; it relies on its `soc_guard` allowlist.

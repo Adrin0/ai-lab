@@ -20,40 +20,31 @@ experiment results are in **[ai-lab-experiments](https://github.com/Adrin0/ai-la
 ## Overview
 
 ```mermaid
-flowchart TB
-    RTR["Home router<br/>192.168.1.1"]
-    subgraph PVE["Proxmox VE 9.2 host hadron (192.168.1.56)"]
-        subgraph LAN["vmbr0: home LAN 192.168.1.0/24"]
-            MGMT["VM 100 mgmt<br/>192.168.1.45<br/>admin workstation"]
-            ELK["VM 102 soc-elastic<br/>192.168.1.60<br/>Elasticsearch, Kibana,<br/>Fleet, Logstash 9.5.6"]
-        end
-        OPN["VM 101 opnsense 25.7<br/>WAN 192.168.1.50<br/>default-deny zone firewall"]
-        subgraph AI["vmbr40: AI zone 10.10.40.0/24"]
-            ARTEX["VM 141 artex01<br/>10.10.40.10<br/>ARTEX (Docker)"]
-            LLM["LXC 142 ollama01<br/>10.10.40.20<br/>Ollama, RTX 2060 SUPER"]
-        end
-        subgraph TG["vmbr50: Targets zone 10.10.50.0/24"]
-            TGT["VM 150 artex-targets<br/>10.10.50.10<br/>vulnerable apps + Elastic Agent"]
-        end
-        subgraph SOC["vmbr20: SOC zone 10.10.20.0/24"]
-            SOCR["reserved, no guests"]
-        end
+flowchart LR
+    subgraph LAN["Home LAN · vmbr0 · 192.168.1.0/24"]
+        MGMT["VM 100 mgmt<br/>admin"]
+        ELK["VM 102 Elastic<br/>SIEM"]
     end
-    RTR --- LAN
+    OPN["VM 101 OPNsense<br/>zone firewall"]
+    subgraph AI["AI zone · vmbr40 · 10.10.40.0/24"]
+        ARTEX["VM 141 ARTEX"]
+        LLM["LXC 142 Ollama<br/>GPU"]
+    end
+    subgraph TG["Targets zone · vmbr50 · 10.10.50.0/24"]
+        TGT["VM 150 vulnerable apps"]
+    end
     LAN --- OPN
-    OPN -- "10.10.40.1" --- AI
-    OPN -- "10.10.50.1" --- TG
-    OPN -. "10.10.20.1" .- SOC
-    ARTEX -- "TCP 11434" --> LLM
-    ARTEX -. "toggle, off by default" .-> TGT
-    TGT -- "telemetry only (8220 / 9200)" --> ELK
+    OPN --- AI
+    OPN --- TG
+    ARTEX --> LLM
+    ARTEX -. "off by default" .-> TGT
+    TGT -- "telemetry" --> ELK
     OPN -- "firewall logs" --> ELK
-    MGMT -- "SSH" --> ARTEX
-    MGMT -- "SSH + target ports" --> TGT
+    MGMT -- "SSH" --> AI
+    MGMT -- "SSH" --> TG
 ```
 
-Solid lines are live paths; dashed lines are off by default or reserved. All guests in the diagram are on the
-single Proxmox host; nothing else is attached to the lab bridges.
+All six guests run on one Proxmox host. Dashed means off by default.
 
 | Layer | Technology |
 |---|---|
@@ -71,7 +62,6 @@ single Proxmox host; nothing else is attached to the lab bridges.
 | `vmbr0` | Home LAN | 192.168.1.0/24 | Proxmox management, mgmt VM, Elastic, OPNsense WAN |
 | `vmbr40` | AI | 10.10.40.0/24 | ARTEX and the local LLM |
 | `vmbr50` | Targets | 10.10.50.0/24 | Intentionally vulnerable applications |
-| `vmbr20` | SOC | 10.10.20.0/24 | Reserved; OPNsense has an interface here but no guests are attached |
 
 - The lab bridges have no physical port, no host IP address, and IPv6 disabled. Lab guests cannot reach the hypervisor.
 - OPNsense is the only route out of the lab zones. It denies by default and logs every decision.
@@ -83,7 +73,7 @@ single Proxmox host; nothing else is attached to the lab bridges.
 | Guest | Role | Network |
 |---|---|---|
 | VM 100 `mgmt` | Admin workstation. The only host allowed into the lab zones (SSH, target ports) | LAN |
-| VM 101 `opnsense` | Zone firewall, DNS, NTP, syslog source | LAN (WAN side), AI, Targets, SOC |
+| VM 101 `opnsense` | Zone firewall, DNS, NTP, syslog source | LAN (WAN side), AI, Targets |
 | VM 102 `soc-elastic` | Elasticsearch, Kibana, Fleet Server, Logstash | LAN |
 | VM 141 `artex01` | ARTEX panel and runner. Each task runs in a disposable sandboxed container | AI |
 | LXC 142 `ollama01` | Local LLM, reached through an nginx allowlist proxy | AI |

@@ -51,7 +51,6 @@ flowchart TB
         WAN["WAN vtnet0<br/>192.168.1.50"]
         AIIF["AI vtnet2<br/>10.10.40.1"]
         TGIF["TARGETS vtnet3<br/>10.10.50.1"]
-        SOCIF["SOC vtnet1<br/>10.10.20.1 (reserved)"]
     end
 
     subgraph AI["AI zone 10.10.40.0/24 (vmbr40)"]
@@ -66,7 +65,6 @@ flowchart TB
     RTR --- WAN
     WAN --- AIIF
     WAN --- TGIF
-    WAN --- SOCIF
     AIIF --- ARTEX
     AIIF --- OLL
     TGIF --- TGT
@@ -80,10 +78,8 @@ flowchart TB
 | Bridge | Zone | Subnet | Members |
 |---|---|---|---|
 | `vmbr0` | Household LAN (unchanged) | 192.168.1.0/24 | hadron .56, mgmt .45, OPNsense WAN .50, Elastic .60 |
-| `vmbr20` | SOC (reserved) | 10.10.20.0/24 | OPNsense .1 only |
 | `vmbr40` | AI | 10.10.40.0/24 | OPNsense .1, VM 141 .10, LXC 142 .20 |
 | `vmbr50` | Targets | 10.10.50.0/24 | OPNsense .1, VM 150 .10 |
-| `vmbr10`, `vmbr30` | (reserved by the earlier design) | none | none |
 
 Bridge definitions: [infrastructure/proxmox/artex-bridges.interfaces](../infrastructure/proxmox/artex-bridges.interfaces).
 

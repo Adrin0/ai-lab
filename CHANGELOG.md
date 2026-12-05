@@ -6,6 +6,10 @@ Notable changes to this repository. Dates are ISO 8601.
 
 ### Changed
 
+- README overview diagram simplified to the project's guests and zones only: no per-host addresses, no router,
+  no reserved `vmbr20` SOC zone. `vmbr20`, `vmbr10` and `vmbr30` removed from the README, docs/01, docs/08 and
+  infrastructure summaries. Deployment records (OPNsense console setup, firewall policy, bridge file, validation
+  results) still describe them, because they exist on the host.
 - README overview diagram redrawn from `qm list` / `pct list`: only VMs 100, 101, 102, 141, 150 and LXC 142,
   grouped by bridge, with the reserved `vmbr20` SOC zone. SOC endpoint rows removed from the README tables and
   deployment steps renumbered.

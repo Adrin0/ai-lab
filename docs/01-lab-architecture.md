@@ -47,7 +47,7 @@ flowchart LR
             end
             MGMT["VM 100 mgmt - 192.168.1.45<br/>admin access"]
         end
-        OPN["VM 101 opnsense - WAN 192.168.1.50<br/>AI, Targets and SOC zones, see 08"]
+        OPN["VM 101 opnsense - WAN 192.168.1.50<br/>AI and Targets zones, see 08"]
         TGT["VM 150 artex-targets - 10.10.50.10<br/>Elastic Agent"]
     end
     MGMT -->|"HTTPS :5601 / :9200"| KB
@@ -60,8 +60,7 @@ flowchart LR
 ```
 
 The only telemetry sources today are the ARTEX targets VM (Elastic Agent, through Fleet) and OPNsense
-(syslog). VM 102 is on the home LAN bridge and relies on its `soc_guard` allowlist; the `vmbr20` SOC zone
-behind OPNsense is reserved for future SOC guests. Details of the ARTEX telemetry path are in
+(syslog). VM 102 is on the home LAN bridge and relies on its `soc_guard` allowlist. Details of the ARTEX telemetry path are in
 [08](08-artex-research-environment.md#telemetry).
 
 If SOC endpoints are rebuilt, they ship through Logstash as follows. Every Beat ships to Logstash, never directly to Elasticsearch, so index routing is applied in
@@ -75,7 +74,7 @@ that selects the Winlogbeat routing pipeline), so no Beat can be dropped by a mi
 | Bridge | `vmbr0`, shared with the home LAN | Verified (`/etc/network/interfaces`) |
 | Addressing | Static: VM 100 192.168.1.45, VM 101 WAN 192.168.1.50, VM 102 192.168.1.60 | Verified (2026-12-05, `qm config`) |
 | VM 102 host firewall | nftables table `inet soc_guard` (`/etc/soc-guard.nft`): 9200, 5601 and 8220 from listed admin hosts; 5044 from the `beats` set (192.168.1.61, 192.168.1.62) | Configured |
-| Isolation between lab guests and LAN | VM 100 and VM 102 share the home LAN (vmbr20 / 10.10.20.0/24 is reserved). ARTEX zones: OPNsense default deny | ARTEX zones verified 2026-12-03 ([08](08-artex-research-environment.md#containment-validation)) |
+| Isolation between lab guests and LAN | VM 100 and VM 102 share the home LAN. ARTEX zones: OPNsense default deny | ARTEX zones verified 2026-12-03 ([08](08-artex-research-environment.md#containment-validation)) |
 
 ## Verification state
 
