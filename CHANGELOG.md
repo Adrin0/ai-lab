@@ -2,6 +2,18 @@
 
 Notable changes to this repository. Dates are ISO 8601.
 
+## 2026-12-05 (diagrams match the current guests)
+
+### Changed
+
+- README overview diagram redrawn from `qm list` / `pct list`: only VMs 100, 101, 102, 141, 150 and LXC 142,
+  grouped by bridge, with the reserved `vmbr20` SOC zone. SOC endpoint rows removed from the README tables and
+  deployment steps renumbered.
+- `docs/01` data-flow diagram redrawn without the removed endpoints; it now shows the live telemetry sources
+  (targets Elastic Agent through Fleet, OPNsense syslog). Component, network and verification tables updated.
+- `infrastructure/README.md`, `docs/02`, `PROJECT_STATUS.md` and the Windows endpoint README note that VMs 103 and
+  104 were removed. Their build files are kept for a rebuild.
+
 ## 2026-12-04 (ARTEX research environment)
 
 ### Added

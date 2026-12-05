@@ -4,6 +4,9 @@ How events get from the endpoints into fields that KQL and EQL can query. The st
 deployed on 2026-11-15 (Elastic 9.5.6); the deployed files are in
 [infrastructure/](../infrastructure/README.md). No endpoint is delivering events yet.
 
+> **2026-12-05:** the endpoint VMs 103 and 104 have been removed from the host. This page describes the
+> Beats pipeline as configured on VM 102, for use when the endpoints are rebuilt.
+
 ## Pipeline
 
 ```

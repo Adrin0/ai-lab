@@ -1,5 +1,7 @@
 # Windows 11 endpoint: VM 104 `soc-win-ep`
 
+> **Retired.** VM 104 is no longer on the host (checked 2026-12-05). These files are kept to rebuild it.
+
 Since 2026-11-17 the Windows endpoint is a Proxmox VM rather than the physical Windows PC, so
 exercises can be reverted to a clean snapshot. It is built unattended from the Windows 11 ISO.
 The physical PC is no longer part of the lab. Its old Winlogbeat 7.17.26 still runs and fails

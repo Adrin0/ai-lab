@@ -1,24 +1,22 @@
 # Infrastructure
 
-Everything that runs the lab, as deployed on the Proxmox host `hadron` (2026-11-15; Windows VM 104 added 2026-11-17).
+Everything that runs the lab, as deployed on the Proxmox host `hadron` (2026-11-15). The SOC endpoint VMs 103 and 104 have since been removed (gone by 2026-12-05); their build files are kept below for a rebuild.
 No secrets are stored here: real values live only in `/opt/elastic/.env` (mode 600) on VM 102.
 
 | Guest | Role | Address | Resources |
 |---|---|---|---|
 | VM 102 `soc-elastic` | Elasticsearch, Kibana, Fleet Server, Logstash 9.5.6 (Docker Compose, `/opt/elastic`) | 192.168.1.60 (static) | 4 vCPU, 10 GB RAM, 150 GB |
-| VM 103 `soc-linux-ep` | Linux endpoint: Ubuntu 24.04, rsyslog, Filebeat 9.5.6 (system module) | 192.168.1.61 (static) | 1 vCPU, 2 GB RAM, 20 GB |
-| VM 104 `soc-win-ep` | Windows endpoint: Windows 11 Pro, Sysmon, Winlogbeat 9.5.6. On demand, snapshot `clean-baseline` | 192.168.1.62 (static) | 2 vCPU, 4 GB RAM, 64 GB |
 
 | Port on VM 102 | Service | Allowed sources (`soc_guard`) |
 |---|---|---|
 | 9200 | Elasticsearch, HTTPS | `admin` set (hadron, mgmt VM), 10.10.0.0/16 |
 | 5601 | Kibana, HTTPS | `admin`, `kibana_users` |
 | 8220 | Fleet Server | `admin`, 10.10.0.0/16 |
-| 5044 | Logstash Beats input, plaintext | `beats` set: 192.168.1.61 (VM 103), 192.168.1.62 (VM 104) |
+| 5044 | Logstash Beats input, plaintext | `beats` set: 192.168.1.61, 192.168.1.62 (addresses of the removed VMs 103 and 104; no current sources) |
 
 ## ARTEX research environment (2026-12-03)
 
-Added alongside the SOC guests. The full description is in [docs/08](../docs/08-artex-research-environment.md).
+Added alongside VM 102. The full description is in [docs/08](../docs/08-artex-research-environment.md).
 
 | Guest | Role | Address | Files |
 |---|---|---|---|
@@ -40,8 +38,8 @@ OPNsense log receiver. See [elastic-agent/](elastic-agent/artex-monitoring.md).
 | `elk/setup-logstash.sh` | `/opt/elastic/` | Creates `logstash_writer` (role and user) and `soc_analyst`, starts Logstash |
 | `elk/setup-filebeat-templates.sh` | `/opt/elastic/` | Loads the Filebeat template and system ingest pipelines from a throwaway container |
 | `elk/.env.example` | `/opt/elastic/.env` | Variable names only |
-| `linux-endpoint/` | VM 103 `/etc/filebeat/` | Filebeat config; `setup-endpoint.sh` runs from hadron |
-| `windows-endpoint/` | VM 104 | Unattended build (answer file, first-logon bootstrap, ISO builder) and Winlogbeat config |
+| `linux-endpoint/` | VM 103 `/etc/filebeat/` (retired) | Filebeat config; `setup-endpoint.sh` runs from hadron |
+| `windows-endpoint/` | VM 104 (retired) | Unattended build (answer file, first-logon bootstrap, ISO builder) and Winlogbeat config |
 
 ## Data path
 
@@ -60,10 +58,10 @@ fields are mapped as `ip`.
 1. VM 102: copy `elk/` to `/opt/elastic`, create `.env` from `.env.example` and fill in the
    passwords and keys, run `./bootstrap.sh`, then `./setup-logstash.sh`, then
    `./setup-filebeat-templates.sh`.
-2. VM 103: create it from the Ubuntu 24.04 cloud image with cloud-init (user `soc`, the host's
+2. Optional, to rebuild the retired Linux endpoint, VM 103: create it from the Ubuntu 24.04 cloud image with cloud-init (user `soc`, the host's
    SSH key, static IP), install `qemu-guest-agent`, `rsyslog` and `filebeat=9.5.6` from the
    Elastic 9.x apt repo, then run `linux-endpoint/setup-endpoint.sh` from hadron.
-3. VM 104: follow [windows-endpoint/README.md](windows-endpoint/README.md).
+3. Optional, to rebuild the retired Windows endpoint, VM 104: follow [windows-endpoint/README.md](windows-endpoint/README.md).
 
 ## Operations
 
