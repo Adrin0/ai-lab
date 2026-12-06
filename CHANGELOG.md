@@ -8,8 +8,14 @@ Notable changes to this repository. Dates are ISO 8601.
 
 - README overview diagram simplified to the project's guests and zones only: no per-host addresses, no router,
   no reserved `vmbr20` SOC zone. `vmbr20`, `vmbr10` and `vmbr30` removed from the README, docs/01, docs/08 and
-  infrastructure summaries. Deployment records (OPNsense console setup, firewall policy, bridge file, validation
-  results) still describe them, because they exist on the host.
+  infrastructure summaries. Deployment records (OPNsense console setup, firewall policy, validation results)
+  still describe `vmbr20`, because it remains on the host as OPNsense's LAN interface.
+
+### Removed
+
+- Unused bridges `vmbr10` and `vmbr30` deleted from the Proxmox host (`/etc/network/interfaces`, backup
+  `/root/interfaces.pre-vmbr10-30-removal.bak`, applied with `ifreload -a`) and from
+  `infrastructure/proxmox/artex-bridges.interfaces`. The 2026-12-03 validation records still list them as tested then.
 - README overview diagram redrawn from `qm list` / `pct list`: only VMs 100, 101, 102, 141, 150 and LXC 142,
   grouped by bridge, with the reserved `vmbr20` SOC zone. SOC endpoint rows removed from the README tables and
   deployment steps renumbered.

@@ -6,14 +6,6 @@
 # (otherwise sshd/pveproxy listening on :: would be reachable from lab VMs; risk N1).
 # Rollback: cp /root/interfaces.pre-artex.bak /etc/network/interfaces && ifreload -a
 
-auto vmbr10
-iface vmbr10 inet manual
-	bridge-ports none
-	bridge-stp off
-	bridge-fd 0
-	post-up sysctl -qw net.ipv6.conf.$IFACE.disable_ipv6=1
-#Lab Enterprise 10.10.10.0/24 (reserved, unused)
-
 auto vmbr20
 iface vmbr20 inet manual
 	bridge-ports none
@@ -21,14 +13,6 @@ iface vmbr20 inet manual
 	bridge-fd 0
 	post-up sysctl -qw net.ipv6.conf.$IFACE.disable_ipv6=1
 #Lab SOC 10.10.20.0/24 (reserved, OPNsense .1 only)
-
-auto vmbr30
-iface vmbr30 inet manual
-	bridge-ports none
-	bridge-stp off
-	bridge-fd 0
-	post-up sysctl -qw net.ipv6.conf.$IFACE.disable_ipv6=1
-#Lab Adversary 10.10.30.0/24 (reserved, unused)
 
 auto vmbr40
 iface vmbr40 inet manual
